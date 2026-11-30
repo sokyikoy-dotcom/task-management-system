@@ -36,7 +36,10 @@ A lightweight task management application for organizing work in one place. Crea
 │   │   ├── App.vue
 │   │   └── style.css
 │   └── .env.example
+├── docker-compose.bootstrap.yml
 ├── nginx/default.conf
+├── nginx/bootstrap.conf
+├── scripts/renew-certificates.sh
 ├── docker-compose.yml
 └── docker-compose.local.yml
 ```
@@ -91,6 +94,7 @@ MongoDB data is stored in the `mongo_data` Docker volume and remains available a
 | --- | --- | --- | --- |
 | `PORT` | Backend | HTTP port for the API | `5000` |
 | `MONGODB_URI` | Backend | MongoDB connection string | `mongodb://db:27017/taskdb` |
+| `CORS_ORIGINS` | Backend | Comma-separated browser origins permitted to call the API | `https://taskmenagment.duckdns.org` |
 | `VITE_API_URL` | Frontend | API base URL, embedded when the frontend is built | `http://localhost:5000` |
 
 Example files are provided at `backend/.env.example` and `frontend/.env.example`. Docker Compose supplies the backend values and sets the frontend URL through its build argument. The local Compose override uses `http://localhost:5000`.
@@ -118,32 +122,62 @@ Example files are provided at `backend/.env.example` and `frontend/.env.example`
    cd task-management-system
    ```
 
-7. **Set the Elastic IP as the deployment hostname.** Set `ELASTIC_IP` to the address you associated with the instance, then replace the sample hostname in Nginx and the Compose configuration:
+7. **Point DuckDNS hostnames to the Elastic IP.** Configure these DuckDNS records to resolve to the EC2 Elastic IP:
 
    ```bash
-   ELASTIC_IP=52.63.241.68
-   sed -i "s/myproject.site/${ELASTIC_IP}.nip.io/g" nginx/default.conf docker-compose.yml
+   taskmenagment.duckdns.org
+   apitaskmenagement.duckdns.org
+   backendtaskmenagement.duckdns.org
    ```
 
-   Replace the example address with your Elastic IP if it differs.
-
-8. **Build and start the services** from the repository root:
+8. **Create the shared password file.** The command prompts for a password and stores only a bcrypt hash:
 
    ```bash
-   docker compose up -d --build
+   mkdir -p ssl/auth ssl/certbot/conf ssl/certbot/www
+   docker run --rm -it -v "$PWD/ssl/auth:/auth" httpd:2.4-alpine htpasswd -B -c /auth/.htpasswd taskflow
+   chmod 600 ssl/auth/.htpasswd
    ```
 
-   Check the containers with `docker compose ps` and review startup output with `docker compose logs`.
+9. **Start the temporary HTTP-only setup** so Let's Encrypt can reach its challenge endpoint:
 
-`nip.io` is a free wildcard DNS service: `<ip>.nip.io` and its subdomains resolve to that IP address. This lets the app use hostnames for the frontend, API, and backend without purchasing a domain.
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml up -d --build
+   ```
+
+10. **Request one certificate for all three hostnames.** Certbot asks for an email address and agreement to its terms:
+
+    ```bash
+    docker compose --profile certbot run --rm certbot certonly \
+      --webroot -w /var/www/certbot \
+      --cert-name taskmenagment.duckdns.org \
+      -d taskmenagment.duckdns.org \
+      -d apitaskmenagement.duckdns.org \
+      -d backendtaskmenagement.duckdns.org \
+      --agree-tos
+    ```
+
+11. **Switch to the HTTPS configuration:**
+
+    ```bash
+    docker compose up -d --build
+    docker compose exec nginx nginx -t
+    ```
+
+    Open `https://taskmenagment.duckdns.org`. The browser will ask for the shared username `taskflow` and the password created in step 8. HTTP redirects to HTTPS; the app and API are protected by the same password. The API is also available on the API hostname, and the backend health endpoint on the backend hostname.
+
+12. **Schedule certificate renewal.** Run `crontab -e` and add a daily job (adjust the project path if needed):
+
+    ```cron
+    17 3 * * * cd /home/ubuntu/task-management-system && sh scripts/renew-certificates.sh >> /home/ubuntu/certbot-renew.log 2>&1
+    ```
 
 Live links:
 
-- [Frontend](http://52.63.241.68.nip.io)
-- [Backend health check](http://backend.52.63.241.68.nip.io/health)
-- [API tasks](http://api.52.63.241.68.nip.io/api/tasks)
+- [Frontend](https://taskmenagment.duckdns.org)
+- [Backend health check](https://backendtaskmenagement.duckdns.org/health)
+- [API tasks](https://apitaskmenagement.duckdns.org/api/tasks)
 
-HTTPS can be added later with Certbot or Caddy.
+The `.htpasswd` file and Let's Encrypt files under `ssl/` are excluded from Git. Keep them on the server and never commit the password or private keys.
 
 ## Challenges and solutions
 
