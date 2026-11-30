@@ -130,12 +130,10 @@ Example files are provided at `backend/.env.example` and `frontend/.env.example`
    backendtaskmenagement.duckdns.org
    ```
 
-8. **Create the shared password file.** The command prompts for a password and stores only a bcrypt hash:
+8. **Create the Certbot directories:**
 
    ```bash
-   mkdir -p ssl/auth ssl/certbot/conf ssl/certbot/www
-   docker run --rm -it -v "$PWD/ssl/auth:/auth" httpd:2.4-alpine htpasswd -B -c /auth/.htpasswd taskflow
-   chmod 600 ssl/auth/.htpasswd
+   mkdir -p ssl/certbot/conf ssl/certbot/www
    ```
 
 9. **Start the temporary HTTP-only setup** so Let's Encrypt can reach its challenge endpoint:
@@ -163,7 +161,7 @@ Example files are provided at `backend/.env.example` and `frontend/.env.example`
     docker compose exec nginx nginx -t
     ```
 
-    Open `https://taskmenagment.duckdns.org`. The browser will ask for the shared username `taskflow` and the password created in step 8. HTTP redirects to HTTPS; the app and API are protected by the same password. The API is also available on the API hostname, and the backend health endpoint on the backend hostname.
+    Open `https://taskmenagment.duckdns.org`. HTTP redirects to HTTPS. The frontend calls the API at `https://apitaskmenagement.duckdns.org`; the backend health endpoint is available on the backend hostname.
 
 12. **Schedule certificate renewal.** Run `crontab -e` and add a daily job (adjust the project path if needed):
 
@@ -177,7 +175,7 @@ Live links:
 - [Backend health check](https://backendtaskmenagement.duckdns.org/health)
 - [API tasks](https://apitaskmenagement.duckdns.org/api/tasks)
 
-The `.htpasswd` file and Let's Encrypt files under `ssl/` are excluded from Git. Keep them on the server and never commit the password or private keys.
+Let's Encrypt files under `ssl/` are excluded from Git. Keep the certificate private keys on the server and never commit them.
 
 ## Challenges and solutions
 

@@ -32,7 +32,7 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: https://taskmenagment.duckdns.org
+        VITE_API_URL: https://apitaskmenagement.duckdns.org
     restart: unless-stopped
 
   nginx:
@@ -44,7 +44,6 @@ services:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./ssl/certbot/conf:/etc/letsencrypt:ro
       - ./ssl/certbot/www:/var/www/certbot:ro
-      - ./ssl/auth:/etc/nginx/auth:ro
     depends_on:
       - frontend
       - backend
